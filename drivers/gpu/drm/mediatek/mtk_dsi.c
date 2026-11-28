@@ -5125,21 +5125,41 @@ ssize_t panel_disp_param_send_lock(struct drm_connector* connector, int32_t para
 	return ret;
 }
 
+extern ssize_t panel_disp_param_send_lock(struct drm_connector *connector,
+					  int32_t param);
+
 int mtk_dsi_set_fod_hbm(bool en)
 {
-	struct mtk_ddp_comp *comp;
-	int param_value = 0;
+	struct drm_connector *conn = NULL, *tmp;
+	struct drm_connector_list_iter iter;
+	struct drm_device *dev;
+	ssize_t ret;
 
-	if (!g_mtk_crtc)
+	if (!g_mtk_crtc || !g_mtk_crtc->base.dev) {
+		pr_info("FOD: crtc not ready\n");
 		return -ENODEV;
+	}
+	dev = g_mtk_crtc->base.dev;
 
-	comp = mtk_ddp_comp_request_output(g_mtk_crtc);
-	if (!comp || !comp->funcs || !comp->funcs->io_cmd_dispparam)
+	drm_connector_list_iter_begin(dev, &iter);
+	drm_for_each_connector_iter(tmp, &iter) {
+		if (tmp->connector_type == DRM_MODE_CONNECTOR_DSI) {
+			conn = tmp;
+			break;
+		}
+	}
+	drm_connector_list_iter_end(&iter);
+
+	if (!conn) {
+		pr_info("FOD: dsi connector not found\n");
 		return -ENODEV;
+	}
 
-	return comp->funcs->io_cmd_dispparam(comp, NULL,
-			en ? DISPPARAM_HBM_FOD_ON : DISPPARAM_HBM_FOD_OFF,
-			(void *)&param_value);
+	ret = panel_disp_param_send_lock(conn,
+			en ? DISPPARAM_HBM_FOD_ON : DISPPARAM_HBM_FOD_OFF);
+	pr_info("FOD HBM %s ret=%zd\n", en ? "on" : "off", ret);
+
+	return ret < 0 ? (int)ret : 0;
 }
 
 static ssize_t mtk_dsi_host_send_cmd(struct mtk_dsi *dsi,

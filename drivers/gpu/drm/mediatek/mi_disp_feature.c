@@ -194,6 +194,8 @@ static long mi_disp_ioctl(struct file *file, unsigned int cmd,
 			return -EINVAL;
 		if (copy_from_user(&freq, uarg, sizeof(freq)))
 			return -EFAULT;
+		pr_info_ratelimited("set feature id=0x%x val=%d\n",
+				    freq.feature_id, freq.feature_val);
 		if (freq.feature_id == MI_DISP_FEATURE_FP_STATUS)
 			mi_handle_fp_status(freq.feature_val);
 		else if (freq.feature_id == MI_DISP_FEATURE_LOW_BRIGHTNESS_FOD)
