@@ -2521,6 +2521,30 @@ static enum g_posdiv_power_enum __mt_gpufreq_get_curr_posdiv_power(void)
 	return real_posdiv_power;
 }
 
+/*
+ * Program MFGPLL by parking the GPU on the sub clock source. This is the
+ * only way left when FHCTL does not answer: letting the clock stay at the
+ * old DDS while the OPP voltage moves on means running the GPU above its
+ * volt/freq combo, which shows up as random job timeouts and translation
+ * faults rather than as a clean clock failure.
+ */
+static void __mt_gpufreq_program_mfgpll_directly(unsigned int pll)
+{
+	__mt_gpufreq_switch_to_clksrc(CLOCK_SUB);
+
+	/*
+	 * MFGPLL_CON1[31:31] = MFGPLL_SDM_PCW_CHG
+	 * MFGPLL_CON1[26:24] = MFGPLL_POSDIV
+	 * MFGPLL_CON1[21:0]  = MFGPLL_SDM_PCW (dds)
+	 */
+	DRV_WriteReg32(MFGPLL_CON1, pll);
+
+	/* PLL spec */
+	udelay(20);
+
+	__mt_gpufreq_switch_to_clksrc(CLOCK_MAIN);
+}
+
 static void __mt_gpufreq_clock_switch(unsigned int freq_new)
 {
 	enum g_posdiv_power_enum posdiv_power;
@@ -2544,22 +2568,21 @@ static void __mt_gpufreq_clock_switch(unsigned int freq_new)
 #endif
 
 	if (parking) {
-		__mt_gpufreq_switch_to_clksrc(CLOCK_SUB);
-
-		/*
-		 * MFGPLL_CON1[31:31] = MFGPLL_SDM_PCW_CHG
-		 * MFGPLL_CON1[26:24] = MFGPLL_POSDIV
-		 * MFGPLL_CON1[21:0]  = MFGPLL_SDM_PCW (dds)
-		 */
-		DRV_WriteReg32(MFGPLL_CON1, pll);
-
-		/* PLL spec */
-		udelay(20);
-
-		__mt_gpufreq_switch_to_clksrc(CLOCK_MAIN);
+		__mt_gpufreq_program_mfgpll_directly(pll);
 	} else {
 #ifdef CONFIG_MTK_FREQ_HOPPING
-		mt_dfs_general_pll(MFGPLL_FH_PLL, dds);
+		if (mt_dfs_general_pll(MFGPLL_FH_PLL, dds)) {
+			static bool fh_fallback_warned;
+
+			if (!fh_fallback_warned) {
+				fh_fallback_warned = true;
+				gpufreq_pr_info(
+				"FHCTL did not accept the hop, parking on MFGPLL instead\n");
+			}
+
+			parking = true;
+			__mt_gpufreq_program_mfgpll_directly(pll);
+		}
 #endif
 	}
 
