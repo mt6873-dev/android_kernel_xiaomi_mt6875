@@ -133,9 +133,12 @@ static void mi_handle_fp_status(int status)
 		hold_ms = MI_FOD_HOLD_DOWN;
 		break;
 	case MI_FP_UNLOCK_SUCCESS:
-		want_on = true;
-		hold_ms = MI_FOD_HOLD_SUCCESS;
-		break;
+		/*
+		 * SurfaceFlinger fires this state on its own schedule and would
+		 * otherwise cut short the hold requested on finger-down.
+		 * The HAL drives capture from the input device, so ignore it.
+		 */
+		return;
 	case MI_FP_UNLOCK_FAIL:
 		want_on = true;
 		hold_ms = MI_FOD_HOLD_FAIL;
