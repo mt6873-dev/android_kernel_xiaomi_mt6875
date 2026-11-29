@@ -4,6 +4,7 @@
  * Author: Yu-Chang Wang <Yu-Chang.Wang@mediatek.com>
  */
 #include <linux/device.h>
+#include <linux/errno.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
@@ -185,7 +186,14 @@ static int fh_plt_drv_probe(struct platform_device *pdev)
 					array->pll_name,
 					array->domain,
 					array->method);
-			return -1;
+			/*
+			 * Every PLL described by the DTB has to end up with a
+			 * handler. The usual reason for a missing one is that
+			 * the MCUPM IPI device is not up yet, and that resolves
+			 * itself once deferred probing runs again; give up only
+			 * if the driver core stops retrying.
+			 */
+			return -EPROBE_DEFER;
 		}
 	}
 
