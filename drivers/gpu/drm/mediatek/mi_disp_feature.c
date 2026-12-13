@@ -41,7 +41,7 @@
 #define MI_FP_UNLOCK_FAIL	3
 
 /* HBM hold time per state, milliseconds */
-#define MI_FOD_HOLD_DOWN	3000
+#define MI_FOD_HOLD_DOWN	10000
 #define MI_FOD_HOLD_SUCCESS	200
 #define MI_FOD_HOLD_FAIL	500
 
