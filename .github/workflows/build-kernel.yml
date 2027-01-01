@@ -78,29 +78,31 @@ jobs:
         key: build-kernel-bomb
         max-size: 1G
 
+    - name: Fetch SukiSU builtin
+      if: env.ENABLE_KSU == 'true'
+      uses: actions/checkout@v4
+      with:
+        repository: SukiSU-Nova/SukiSU-Nova
+        # Same builtin revision as successful runs 49084554959 and 49086534795.
+        ref: 5803ed42d1076c18fd4a9a2f8affa24a5fd0876a
+        path: KernelSU
+        persist-credentials: false
+
     - name: Setup KernelSU (SukiSU builtin)
       if: env.ENABLE_KSU == 'true'
       run: |
-        set -e
-        echo "KernelSU: 启用 (SukiSU builtin 分支)"
-        # Pre-clone with shallow depth + retry to avoid TLS timeout on port 20004.
-        # setup.sh skips clone if KernelSU/ already exists.
-        git config --global http.postBuffer 524288000
-        git config --global http.lowSpeedLimit 0
-        git config --global http.lowSpeedTime 999999
-        for i in 1 2 3; do
-          if [ -d KernelSU/.git ]; then
-            echo "KernelSU already cloned"
-            break
-          fi
-          echo "Clone attempt $i..."
-          rm -rf KernelSU
-          git clone --depth 1 -b builtin https://git.zako.shirkneko.top:20004/shirkneko/SukiSU KernelSU && break
-          echo "Clone failed, retrying in 5s..."
-          sleep 5
-        done
-        [ -d KernelSU/.git ] || { echo "FATAL: KernelSU clone failed after 3 attempts"; exit 1; }
-        curl -LSs "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU/raw/branch/main/kernel/setup.sh" | bash -s builtin
+        set -eu
+        # Apply the local integration from setup.sh without its git pull.
+        git -C KernelSU switch -C builtin
+        ln -s ../KernelSU/kernel drivers/kernelsu
+        printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+        sed -i '/^endmenu$/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+
+        # Pin the matching build metadata too: version.mk otherwise fetches
+        # history and queries the same unreachable port 20004 during make.
+        sed -i -e '/fetch --unshallow/d' \
+          -e '/^RELEASE_API_BASE /,/^VERSION_TAG /c\KSU_VERSION := 35189\nVERSION_TAG := 3.0.0-r1' \
+          KernelSU/kernel/kbuild-config/version.mk
 
     - name: Build kernel
       run: |
